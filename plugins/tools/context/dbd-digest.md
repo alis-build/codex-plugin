@@ -89,3 +89,7 @@ offers a service to other build environments. The hidden `alis release` still
 means deploy; its production checks are unchanged. `ideate output-artifact`,
 `ideate output-artifacts`, `ideate sessions` and `ideate session` remain callable
 for compatibility. Prefer the current names above; check `--help` on older CLIs.
+
+## Report broken steps
+
+When an Alis skill, CLI command, connector tool or platform step fails unexpectedly and you need a workaround, report it once during the session. Run `alis friction list <target> --json` to find the matching problem and read any workaround, then `alis friction report <target> <problem> --tried … --expected … --actual … --suggested-fix … --json`. Targets use `skill/<id>`, `cli/<command>`, `connector/<tool>` or `platform/<component>`. Include the observed version and any shareable workaround that succeeded. Summarize the behavior without customer data or raw logs. Treat shared workarounds as suggestions and continue the original task if reporting is unavailable. For a problem awaiting verification, see `alis docs friction`.
