@@ -62,6 +62,8 @@ Review the latest deploy logs for this service and suggest the next action.
 
 Codex runs these through the `alis` CLI without asking for approval on every command.
 
+When an Alis step fails, Codex can check `alis friction list` for a shared workaround and report the problem during the same session. See `alis docs friction` for the report fields and how to verify a shipped fix.
+
 ## Workflow Skills
 
 This plugin includes Alis Build workflow skills:
