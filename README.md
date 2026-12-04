@@ -193,7 +193,7 @@ files. Publish the CLI with hook protocol 1 before this plugin release.
 ## Conversation reading and package setup
 
 Read referenced conversations before proposing changes: use
-`alis specialist get tickets/ID --json`, or find the title with
+`alis specialist get ID --json` (omit the `tickets/` prefix), or find the title with
 `alis specialist tickets --state all --json`. Use `alis packages install`
 for private package setup during Build. Read command results and help in full.
 

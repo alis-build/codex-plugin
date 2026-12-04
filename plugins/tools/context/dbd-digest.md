@@ -1,7 +1,7 @@
 # Alis Build — DBD refresher
 
 Read referenced conversations before proposing changes:
-`alis specialist get tickets/ID --json`. Given only a title, use
+`alis specialist get ID --json` (omit the `tickets/` prefix). Given only a title, use
 `alis specialist tickets --state all --json`, match it, then get the ID. Ask
 which conversation if several match, or ask for the ID if none match. `support` is an
 alias; `list` lists people. Specialists may use `tickets --inbox --json` for a

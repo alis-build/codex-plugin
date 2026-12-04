@@ -11,7 +11,7 @@ Alis Build task, and walk the user through DBD rather than handing over a discon
 ## Read referenced conversations first
 
 Before proposing changes for a referenced conversation, run
-`alis specialist get tickets/ID --json`. Given only a title, run
+`alis specialist get ID --json` (omit the `tickets/` prefix). Given only a title, run
 `alis specialist tickets --state all --json`, match the title, then get the ID.
 Ask which conversation if several match; if none match, ask for the ID. Specialists
 may use `tickets --inbox --json` for a staff-inbox reference. `support` is an
