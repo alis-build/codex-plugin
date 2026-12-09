@@ -18,6 +18,8 @@ under `infra/`; validate via the generated playground.
 
 ## Execute through the `alis` CLI
 
+When Alis reports that a workstation is signed out and provides its URL, give the user that link first. Ask them to open it in a browser and confirm when signed in, then retry the original command. Use the CLI sign-in flow only if the page cannot be used or no workstation URL is available.
+
 `alis define <pkg> --json --install` · `alis build <pkg> --json --deploy -e <env>` ·
 `alis deploy <pkg> --json` · `alis packages install|upgrade|add <pkg> --json`. The CLI is
 self-documenting: `alis docs` and `alis <cmd> --help` are the source of truth. Under

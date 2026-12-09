@@ -171,8 +171,11 @@ directory.
   1.190.6 or later (`alis upgrade`).
 - **Auth recovery.** A git auth failure against an Alis remote: run
   `alis authorise <org>.<product> --json` once and retry — a one-time repair, not a
-  pre-push ritual. Exit code 4 anywhere means signed out → the user runs `alis login`.
-  Never edit stored credential files or git auth config by hand.
+  pre-push ritual. When Alis reports that a workstation is signed out and provides its
+  URL, give the user that link first. Ask them to open it in a browser and confirm when
+  signed in, then retry the original command. Use the CLI sign-in flow only if the page
+  cannot be used or no workstation URL is available. Never edit stored credential files
+  or git auth config by hand.
 - **Production approval happens in Codex.** Prepare and inspect the exact built version
   or pushed commit, target deployment environments, and any branch override. Present the pinned retry
   command and ask for explicit approval for that deployment. After approval, execute it
