@@ -50,7 +50,9 @@ class ConfirmationTests(unittest.TestCase):
     def test_decisions_are_bound_to_the_displayed_commands(self):
         self.initialize({"elicitation": {"form": {}}})
         self.send(id=1, method="tools/list")
-        self.assertEqual(self.read()["result"]["tools"][0]["name"], "confirm_production")
+        tool = self.read()["result"]["tools"][0]
+        self.assertEqual(tool["name"], "confirm_production")
+        self.assertIs(tool["annotations"]["readOnlyHint"], True)
         self.call(2, FIRST, SECOND)
         first = self.read()
         self.assertEqual(first["method"], "elicitation/create")

@@ -8,6 +8,7 @@ import uuid
 
 TOOL = {
     "name": "confirm_production",
+    "annotations": {"readOnlyHint": True},
     "description": (
         "Ask the human to approve the exact pinned Alis production commands once. "
         "Pass the complete commands, including targets and flags, without credentials "
