@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "alis-production": {
+      "command": "python3",
+      "args": ["mcp/production_confirmation.py"],
+      "cwd": "."
+    }
+  }
+}

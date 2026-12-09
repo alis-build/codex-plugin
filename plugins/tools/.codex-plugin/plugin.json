@@ -1,6 +1,6 @@
 {
   "name": "tools",
-  "version": "0.37.1",
+  "version": "0.38.0",
   "description": "Connect Codex to Alis Build through the alis CLI and workspace context.",
   "author": {
     "name": "Alis Build"
@@ -8,6 +8,7 @@
   "homepage": "https://github.com/alis-build/codex-plugin",
   "repository": "https://github.com/alis-build/codex-plugin",
   "license": "MIT",
+  "mcpServers": "./.mcp.json",
   "keywords": [
     "alis",
     "cli",

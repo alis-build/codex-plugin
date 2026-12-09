@@ -65,6 +65,7 @@ done
 
 python3 -B "$repo/tests/test_handoff.py" || fail=1
 python3 -B "$repo/tests/test_native_hooks.py" || fail=1
+python3 -B "$repo/tests/test_production_confirmation.py" || fail=1
 
 if [ "$fail" -eq 0 ]; then
   echo "release guard: OK (version $pv)"

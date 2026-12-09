@@ -154,14 +154,13 @@ This plugin ships Codex hooks that keep sessions grounded in the Alis Build work
   `--approve` that you see in the execpolicy prompt. `default` and `plan` do not grant approval.
   Production deploys always require explicit user approval before the agent supplies
   `--confirm-production`.
-- **Production approval in Codex.** The `guard-production.sh` hook reminds the agent
-  to obtain explicit approval for the prepared, pinned deployment, or, when the command carries
-  `--reveal`, for revealing a production deployment environment's secret values. After you approve that
-  deployment in Codex, the agent executes it and verifies its operation. The hook cannot
-  inspect conversational consent and emits neither `allow` nor `deny`; it is a reminder,
-  not a technical attestation of approval. The CLI still exits 3 without
-  `--confirm-production`. Auto mode, `--approve`, and general implementation instructions
-  do not grant production consent.
+- **Production approval in Codex.** The bundled `alis-production` MCP server uses
+  Python 3 to show the full pinned commands and ask for one-time approval. On a
+  client without form support, the agent asks for explicit approval in chat.
+  The shell hook reminds the agent to obtain that consent for deployments and
+  production secret reveals. The tool returns the user's decision for the current
+  call and includes the approved commands. The agent then executes those commands
+  and verifies the outcome. The CLI still requires `--confirm-production`.
 - **Secrets warning.** After every tool call, a `PostToolUse` hook (`warn-secrets.sh`) looks for
   secret-looking values in the result and in the call's own arguments: Stripe, GitHub, npm, PyPI,
   Linear, SendGrid, AWS, Google and Slack keys, connection strings with passwords, private keys,

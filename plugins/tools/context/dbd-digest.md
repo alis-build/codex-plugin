@@ -59,10 +59,12 @@ match (`distinctive` ≥ 3); no match means no skill and no narration. Generic c
 skill owns execution. After solving something new by hand, the user can say "capture this
 as a skill" and the plugin's `capture` skill saves it for their team.
 
-Production changes require explicit approval of the exact version or pushed commit,
-target deployment environments and branch override. Present the CLI's pinned retry for approval,
-then execute it with `--confirm-production` and verify its operation. Keep approved
-arguments unchanged. Session modes, `--approve` and broad task intent grant no consent.
+Production changes require explicit approval of the exact pinned commands, including
+versions or commits, target environments, branch overrides, and `--confirm-production`
+where required. Use the `confirm_production` tool from `alis-production` first. Execute only
+the commands returned as `approved` and verify the outcome. If declined, stop. If the
+tool is missing or reports `unavailable`, present the exact commands in chat and wait
+for explicit approval. Session mode, `--approve`, and broad task intent grant no consent.
 
 Run one standalone Alis command per shell-tool call: no pipes, output trimming or redirects.
 Read help in full too; check the relevant subcommand's `--help` before concluding
