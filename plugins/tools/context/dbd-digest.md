@@ -61,10 +61,11 @@ as a skill" and the plugin's `capture` skill saves it for their team.
 
 Production changes require explicit approval of the exact pinned commands, including
 versions or commits, target environments, branch overrides, and `--confirm-production`
-where required. Use the `confirm_production` tool from `alis-production` first. Execute only
+where required. For Alis commands, use the `confirm_production` tool from `alis-production` first. Execute only
 the commands returned as `approved` and verify the outcome. If declined, stop. If the
 tool is missing or reports `unavailable`, present the exact commands in chat and wait
-for explicit approval. Session mode, `--approve`, and broad task intent grant no consent.
+for explicit approval. For commands from other CLIs, show the exact commands in chat
+and wait for explicit approval before running them. Session mode, `--approve`, and broad task intent grant no consent.
 
 Run one standalone Alis command per shell-tool call: no pipes, output trimming or redirects.
 Read help in full too; check the relevant subcommand's `--help` before concluding

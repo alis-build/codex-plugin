@@ -177,12 +177,13 @@ directory.
   cannot be used or no workstation URL is available. Never edit stored credential files
   or git auth config by hand.
 - **Production approval happens in Codex.** Prepare and inspect the exact built version
-  or pushed commit, target deployment environments, and any branch override. Call the `confirm_production` tool
+  or pushed commit, target deployment environments, and any branch override. For Alis commands, call the `confirm_production` tool
   from `alis-production` with the exact commands as they will be executed, including
   `--confirm-production` where required.
   Only an `approved` result for those exact commands permits execution. If declined, stop.
   If the tool is missing or reports `unavailable`, present the exact commands in chat and wait
-  for explicit approval. After approval, execute the commands yourself and verify the outcome. Broad task intent,
+  for explicit approval. For commands from other CLIs, show the exact commands in chat
+  and wait for explicit approval before running them. After approval, execute the commands yourself and verify the outcome. Broad task intent,
   auto mode, and `--approve` do not grant production consent. Keep the approved version, deployment environments, and flags unchanged.
 - **The CLI is self-documenting — consult it, don't memorise it.** `alis docs` is the
   complete agent operating manual and the source of truth for flags, output shapes and exit

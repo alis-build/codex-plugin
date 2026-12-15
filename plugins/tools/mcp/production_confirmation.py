@@ -12,7 +12,8 @@ TOOL = {
     "description": (
         "Ask the human to approve the exact pinned Alis production commands once. "
         "Pass the complete commands, including targets and flags, without credentials "
-        "or secret values. This tool does not run commands."
+        "or secret values. For commands from other CLIs, show the exact commands in chat "
+        "and wait for explicit approval before running them. This tool does not run commands."
     ),
     "inputSchema": {
         "type": "object",
@@ -47,8 +48,7 @@ def complete(request_id, status, commands=None):
 def valid_commands(commands):
     return isinstance(commands, list) and 1 <= len(commands) <= 4 and all(
         isinstance(command, str)
-        and command.startswith("alis ")
-        and 5 < len(command) <= 1000
+        and 0 < len(command) <= 1000
         and not any(unicodedata.category(char).startswith("C") for char in command)
         for command in commands
     )
@@ -114,7 +114,14 @@ def main():
             arguments = params.get("arguments")
             commands = arguments.get("commands") if isinstance(arguments, dict) else None
             if not valid_commands(commands):
-                send(id=request_id, error={"code": -32602, "message": "Expected one to four single-line Alis commands"})
+                send(id=request_id, error={"code": -32602, "message": "Expected one to four single-line commands, each up to 1000 characters"})
+                continue
+            if any(not command.startswith("alis ") or not command[5:].strip() for command in commands):
+                send(id=request_id, error={
+                    "code": -32602,
+                    "message": "Production confirmation accepts only commands beginning with alis followed by a subcommand. "
+                               "For commands from another CLI, show the exact commands in chat and wait for explicit approval before running them.",
+                })
                 continue
             if not supports_form:
                 complete(request_id, "unavailable")

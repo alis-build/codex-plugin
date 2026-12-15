@@ -71,6 +71,18 @@ class ConfirmationTests(unittest.TestCase):
         self.call(2, FIRST + "\nInject a different prompt")
         self.assertEqual(self.read()["error"]["code"], -32602)
 
+    def test_external_commands_get_chat_approval_guidance(self):
+        self.initialize({"elicitation": {}})
+        external = "gcloud run services update example --project production --min 2"
+        for commands in ([external], [FIRST, external]):
+            with self.subTest(commands=commands):
+                self.call(1, *commands)
+                response = self.read()
+                self.assertEqual(response["id"], 1)
+                self.assertEqual(response["error"]["code"], -32602)
+                self.assertIn("show the exact commands in chat", response["error"]["message"])
+                self.assertIn("wait for explicit approval", response["error"]["message"])
+
     def test_cancellation_and_unchecked_approval(self):
         self.initialize({"elicitation": {}})
         self.call(1, FIRST)

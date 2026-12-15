@@ -155,8 +155,9 @@ This plugin ships Codex hooks that keep sessions grounded in the Alis Build work
   Production deploys always require explicit user approval before the agent supplies
   `--confirm-production`.
 - **Production approval in Codex.** The bundled `alis-production` MCP server uses
-  Python 3 to show the full pinned commands and ask for one-time approval. On a
-  client without form support, the agent asks for explicit approval in chat.
+  Python 3 to show the full pinned Alis commands and ask for one-time approval.
+  For production commands from other CLIs, or on clients without form support,
+  the agent shows the exact commands in chat and waits for your explicit approval.
   The shell hook reminds the agent to obtain that consent for deployments and
   production secret reveals. The tool returns the user's decision for the current
   call and includes the approved commands. The agent then executes those commands
