@@ -11,6 +11,7 @@ TOOL = {
     "annotations": {"readOnlyHint": True},
     "description": (
         "Ask the human to approve the exact pinned Alis production commands once. "
+        "Each request accepts one to four single-line Alis commands, each up to 1000 characters. "
         "Pass the complete commands, including targets and flags, without credentials "
         "or secret values. For commands from other CLIs, show the exact commands in chat "
         "and wait for explicit approval before running them. This tool does not run commands."

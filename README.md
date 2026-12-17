@@ -156,6 +156,7 @@ This plugin ships Codex hooks that keep sessions grounded in the Alis Build work
   `--confirm-production`.
 - **Production approval in Codex.** The bundled `alis-production` MCP server uses
   Python 3 to show the full pinned Alis commands and ask for one-time approval.
+  Each request accepts one to four single-line Alis commands, each up to 1,000 characters.
   For production commands from other CLIs, or on clients without form support,
   the agent shows the exact commands in chat and waits for your explicit approval.
   The shell hook reminds the agent to obtain that consent for deployments and
