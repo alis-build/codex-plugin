@@ -132,7 +132,8 @@ def main():
             send(id=prompt_id, method="elicitation/create", params={
                 "mode": "form",
                 "message": "Approve these exact Alis production commands for one execution?\n\n"
-                           + "\n".join(commands),
+                           f"Commands in this request: {len(commands)} (maximum 4, up to 1000 characters each).\n\n"
+                           + "\n\n".join(commands),
                 "requestedSchema": {
                     "type": "object",
                     "properties": {
