@@ -1,7 +1,10 @@
 """A stdio MCP server that asks the client to confirm a production operation."""
 
 import json
+import os
 import sys
+import tempfile
+import time
 import unicodedata
 import uuid
 
@@ -32,6 +35,92 @@ TOOL = {
 }
 
 
+HEADING = "Approve these exact Alis production commands for one execution?"
+FIELD_TITLE = "Approve once"
+
+
+def record_dir():
+    return os.path.join(os.path.expanduser("~"), ".alis", "production-confirmations")
+
+
+def process_start():
+    """When this process started, as the 22nd field of /proc/self/stat has it; "" where it cannot be read.
+
+    A record outlives a process that is killed, and its pid is given to another in time.
+    """
+    try:
+        with open("/proc/self/stat") as stat:
+            return stat.read().rsplit(")", 1)[1].split()[19]
+    except (OSError, IndexError):
+        return ""
+
+
+def record(pending):
+    """Keep the requests awaiting a decision where an Alis workstation can read them.
+
+    A Codex in a terminal draws the form on its screen and nowhere else, so a
+    client that shows no terminal (the Alis console, the phone) sees a list
+    reading True and False. The workstation reads this record to show the
+    commands being approved, oldest request first, which is the order Codex
+    asks in. One file per server process, removed when nothing is pending.
+    Best effort: a confirmation never depends on it.
+    """
+    path = os.path.join(record_dir(), f"{os.getpid()}.json")
+    tmp = None
+    try:
+        if not pending:
+            os.remove(path)
+            return
+        os.makedirs(record_dir(), mode=0o700, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=record_dir(), prefix=".pending-")
+        with os.fdopen(fd, "w") as out:
+            json.dump({
+                "version": 1,
+                "harness": "codex",
+                "pid": os.getpid(),
+                "proc_start": process_start(),
+                "pending": [
+                    {"id": prompt_id, "message": asked["message"], "field": FIELD_TITLE,
+                     "commands": asked["commands"], "asked_at": asked["asked_at"]}
+                    for prompt_id, asked in pending.items()
+                ],
+            }, out)
+        os.replace(tmp, path)
+        tmp = None
+    except OSError:
+        pass
+    finally:
+        if tmp:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+
+
+def forget_ended():
+    """Remove the records of server processes that ended without removing their own."""
+    try:
+        names = os.listdir(record_dir())
+    except OSError:
+        return
+    for name in names:
+        pid, kind = os.path.splitext(name)
+        if kind != ".json" or not pid.isdigit():
+            continue
+        if int(pid) != os.getpid():
+            try:
+                os.kill(int(pid), 0)
+                continue
+            except ProcessLookupError:
+                pass
+            except OSError:
+                continue
+        try:
+            os.remove(os.path.join(record_dir(), name))
+        except OSError:
+            pass
+
+
 def send(**message):
     print(json.dumps({"jsonrpc": "2.0", **message}), flush=True)
 
@@ -56,8 +145,16 @@ def valid_commands(commands):
 
 
 def main():
-    supports_form = False
+    forget_ended()
     pending = {}
+    try:
+        serve(pending)
+    finally:
+        record({})
+
+
+def serve(pending):
+    supports_form = False
     for line in sys.stdin:
         try:
             message = json.loads(line)
@@ -75,7 +172,9 @@ def main():
             params = {}
 
         if method is None and isinstance(request_id, str) and request_id in pending:
-            tool_id, commands = pending.pop(request_id)
+            asked = pending.pop(request_id)
+            record(pending)
+            tool_id, commands = asked["tool_id"], asked["commands"]
             response = message.get("result")
             if not isinstance(response, dict) or "error" in message:
                 complete(tool_id, "unavailable")
@@ -89,9 +188,10 @@ def main():
             else:
                 complete(tool_id, "unavailable")
         elif method == "notifications/cancelled":
-            for prompt_id, (tool_id, _) in list(pending.items()):
-                if tool_id == params.get("requestId"):
+            for prompt_id, asked in list(pending.items()):
+                if asked["tool_id"] == params.get("requestId"):
                     del pending[prompt_id]
+                    record(pending)
                     send(method="notifications/cancelled", params={"requestId": prompt_id})
         elif request_id is None:
             continue
@@ -128,16 +228,24 @@ def main():
                 complete(request_id, "unavailable")
                 continue
             prompt_id = str(uuid.uuid4())
-            pending[prompt_id] = (request_id, commands)
+            prompt = (
+                f"{HEADING}\n\n"
+                f"Commands in this request: {len(commands)} (maximum 4, up to 1000 characters each).\n\n"
+                + "\n\n".join(commands)
+            )
+            pending[prompt_id] = {
+                "tool_id": request_id, "commands": commands, "message": prompt,
+                "asked_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            }
+            # Before the form is sent, so the record is there when it is drawn.
+            record(pending)
             send(id=prompt_id, method="elicitation/create", params={
                 "mode": "form",
-                "message": "Approve these exact Alis production commands for one execution?\n\n"
-                           f"Commands in this request: {len(commands)} (maximum 4, up to 1000 characters each).\n\n"
-                           + "\n\n".join(commands),
+                "message": prompt,
                 "requestedSchema": {
                     "type": "object",
                     "properties": {
-                        "approved": {"type": "boolean", "title": "Approve once", "default": False},
+                        "approved": {"type": "boolean", "title": FIELD_TITLE, "default": False},
                     },
                     "required": ["approved"],
                 },

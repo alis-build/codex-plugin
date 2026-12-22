@@ -163,6 +163,14 @@ This plugin ships Codex hooks that keep sessions grounded in the Alis Build work
   production secret reveals. The tool returns the user's decision for the current
   call and includes the approved commands. The agent then executes those commands
   and verifies the outcome. The CLI still requires `--confirm-production`.
+  While a request waits for a decision, the server keeps it at
+  `~/.alis/production-confirmations/<server pid>.json` (the form's message, its
+  commands and when it was asked, oldest first; mode 0600) and removes it once
+  the request is answered or cancelled. A terminal Codex draws the form only
+  on its screen, so an Alis workstation reads this record to show the same
+  commands in the Alis console and on the phone, where the form would otherwise
+  appear as a list reading True and False. The record decides nothing: the
+  decision is still the one given to the form.
 - **Secrets warning.** After every tool call, a `PostToolUse` hook (`warn-secrets.sh`) looks for
   secret-looking values in the result and in the call's own arguments: Stripe, GitHub, npm, PyPI,
   Linear, SendGrid, AWS, Google and Slack keys, connection strings with passwords, private keys,

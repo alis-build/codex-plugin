@@ -1,7 +1,9 @@
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
 
 
@@ -12,9 +14,13 @@ SECOND = "alis build example.cli --commit abc123 --branch master"
 
 class ConfirmationTests(unittest.TestCase):
     def setUp(self):
+        # The server keeps what it is asking under the home directory.
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        self.records = Path(home.name) / ".alis/production-confirmations"
         self.server = subprocess.Popen(
             [sys.executable, "-B", SERVER], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-            text=True,
+            text=True, env={**os.environ, "HOME": home.name},
         )
         self.addCleanup(self.server.stdout.close)
         self.addCleanup(self.server.wait, 5)
@@ -38,6 +44,16 @@ class ConfirmationTests(unittest.TestCase):
         self.send(id=request_id, method="tools/call", params={
             "name": "confirm_production", "arguments": {"commands": commands},
         })
+
+    def recorded(self):
+        """The requests the server's record holds, oldest first; none when there is no record."""
+        path = self.records / f"{self.server.pid}.json"
+        if not path.exists():
+            return []
+        record = json.loads(path.read_text())
+        self.assertEqual((record["version"], record["harness"], record["pid"]), (1, "codex", self.server.pid))
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        return record["pending"]
 
     def assert_result(self, request_id, status, commands=None):
         response = self.read()
@@ -64,6 +80,49 @@ class ConfirmationTests(unittest.TestCase):
         self.assert_result(3, "declined")
         self.send(id=first["id"], result={"action": "accept", "content": {"approved": True}})
         self.assert_result(2, "approved", [FIRST, SECOND])
+
+    def test_pending_requests_are_recorded_for_the_workstation(self):
+        self.initialize({"elicitation": {"form": {}}})
+        self.assertEqual(self.recorded(), [])
+        self.call(1, FIRST, SECOND)
+        first = self.read()
+        # What is recorded is what the form shows, there by the time it is drawn.
+        (asked,) = self.recorded()
+        self.assertEqual(asked["id"], first["id"])
+        self.assertEqual(asked["message"], first["params"]["message"])
+        self.assertEqual(asked["field"], first["params"]["requestedSchema"]["properties"]["approved"]["title"])
+        self.assertEqual(asked["commands"], [FIRST, SECOND])
+        self.assertRegex(asked["asked_at"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+        # Oldest first: the order the client asks in.
+        self.call(2, SECOND)
+        second = self.read()
+        self.assertEqual([one["id"] for one in self.recorded()], [first["id"], second["id"]])
+        # A request leaves the record before its decision is returned.
+        self.send(id=first["id"], result={"action": "accept", "content": {"approved": False}})
+        self.assert_result(1, "declined")
+        self.assertEqual([one["id"] for one in self.recorded()], [second["id"]])
+        self.send(method="notifications/cancelled", params={"requestId": 2})
+        self.assertEqual(self.read()["params"]["requestId"], second["id"])
+        self.assertFalse((self.records / f"{self.server.pid}.json").exists())
+
+    def test_a_record_does_not_outlive_its_server(self):
+        self.initialize({"elicitation": {"form": {}}})
+        self.call(1, FIRST)
+        self.read()
+        self.assertEqual(len(self.recorded()), 1)
+        # A server that was killed leaves its record; the next one to start removes it.
+        ended = subprocess.Popen([sys.executable, "-c", "pass"])
+        ended.wait()
+        left = self.records / f"{ended.pid}.json"
+        left.write_text("{}")
+        self.server.stdin.close()
+        self.server.wait(5)
+        self.assertEqual(list(self.records.glob("*.json")), [left])
+        subprocess.run(
+            [sys.executable, "-B", SERVER], input="", text=True, check=True,
+            env={**os.environ, "HOME": str(self.records.parents[1])},
+        )
+        self.assertEqual(list(self.records.iterdir()), [])
 
     def test_missing_form_support_and_malformed_commands(self):
         self.initialize({"elicitation": {"url": {}}})
