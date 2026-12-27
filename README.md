@@ -14,17 +14,18 @@ Use this plugin to let Codex work with build environments, products, services, b
 
 - A workspace-gated Define → Build → Deploy primer: the full primer inside an `alis.build` workspace, a compressed digest elsewhere when the `alis` CLI is installed, and zero tokens on unrelated projects
 - Quiet, local-first skill discovery: a `discover` skill that fires on platform-shaped work (never on generic coding just because you are inside a workspace), probes the local catalogue in ~40ms, and loads the right registry skill; plus a `capture` skill that saves just-completed work as a reusable team skill
-- Wake phrases (`alis, …`, `capture this as a skill`) route to skill discovery or capture from any directory (a `UserPromptSubmit` hook backed by `alis skills suggest --hook`)
-- A skill the Skill store ranks as a match for your request is noted beside the prompt, so Codex can load it: one skill at most, up to three in plan mode, and nothing when no skill fits (the same hook; needs `alis` 1.187.18 or later, and with an older `alis` only plan mode is covered). It costs each prompt most of a second and sends the prompt text to the Skill store; `ALIS_SUGGEST_ALWAYS=0` keeps it to wake phrases and plan mode. The CLI's local word-overlap guesses are dropped, because matching whole prompts suggested unrelated skills too often
+- Local wake phrases (`alis, …`, `capture this as a skill`) and optional Skill store ranking. Remote prompt suggestions are off by default.
 - Catalogue metadata refreshed quietly when a new session starts; the plugin never installs or prunes native user skills
 - Workspace-aware context injection through Codex hooks
-- The `alis` CLI runnable without per-command approval prompts (with destructive commands double-keyed)
+- Codex keeps control of CLI permissions. You can opt into a limited set of read-only commands.
 
 ## Before You Start
 
 You need:
 
 - Codex CLI or the Codex IDE extension
+- Bash and `jq` for the hooks
+- `python3` on your `PATH` for the bundled production approval MCP server, which uses only the standard library
 - The `alis` CLI installed, on your `PATH`, and signed in (`alis login`)
 - An Alis Build account with access to the build environments and products you want to use
 
@@ -60,7 +61,7 @@ Show recent builds for product os in build environment alis.
 Review the latest deploy logs for this service and suggest the next action.
 ```
 
-Codex runs these through the `alis` CLI without asking for approval on every command.
+Codex runs these through the `alis` CLI. You may see a request for network access or command approval.
 
 When an Alis step fails, Codex can check `alis friction list` for a shared workaround and report the problem during the same session. See `alis docs friction` for the report fields and how to verify a shipped fix.
 
@@ -91,17 +92,14 @@ This plugin ships Codex hooks that keep sessions grounded in the Alis Build work
   nothing — unrelated projects pay zero tokens. Set `ALIS_PRIMER=full|digest|off` to override
   the gate. Codex runs it for `startup`, `resume`, `clear`, and `compact`, so context is restored
   whenever a session is opened or its model context is rebuilt.
-- **Wake phrases and Skill store matches.** A `UserPromptSubmit` hook pipes the prompt's
-  payload to `alis skills suggest --hook --harness codex`, which prints plain-text context or
-  nothing. Wake phrases ("alis, …", "capture this as a skill") yield deterministic routing
-  instructions and work from any directory. Every other prompt reaches the CLI too, which
-  asks the Skill store to rank it once it passes the CLI's gates (about a second at most) and
-  notes a match beside the prompt, so Codex can use a skill your team already has. The note
-  asks Codex to name the skill even when it answers without loading it. Set
-  `ALIS_SUGGEST_ALWAYS=0` to ask only for prompts that could hold a wake phrase, and in plan
-  mode. The CLI's local word-overlap guesses ("Possibly relevant Alis skill") are
-  dropped in every mode. Silent on every failure path — a missing or failing `alis` CLI never
-  breaks a prompt.
+- **Wake phrases and Skill store matches.** By default the suggestion hook recognizes explicit
+  wake phrases such as `alis, …` or `capture this as a skill` locally. Set
+  `ALIS_SUGGEST_ALWAYS=0` or `off` to disable these hints too. Normal skill discovery,
+  catalogue sync and handoff continue.
+  To enable Skill store ranking in a trusted workspace, launch `ALIS_SUGGEST_ALWAYS=1 codex`
+  there. The hook passes each prompt in that process, including plan mode, to the local
+  CLI along with session ID, directory and permission mode. Eligible prompt text goes
+  to the Skill store. Avoid enabling this globally or for sensitive sessions.
 - **Skills catalogue refresh.** On `startup`, a `SessionStart` hook runs
   `alis skills sync --cache-only` through Codex's managed background-hook support. The CLI uses
   its 24-hour cache, and this explicit compatibility flag ensures older CLIs also refresh metadata
@@ -111,49 +109,26 @@ This plugin ships Codex hooks that keep sessions grounded in the Alis Build work
   inside an Alis Build service folder (`~/alis.build/<org>/build|define/…`) and injects the package id
   plus a pointer to the matching definitions ⇄ implementation counterpart. It runs for `startup`,
   `resume`, `clear`, and `compact`, and is silent outside a workspace.
-- **`alis` CLI access.** On `startup`, a `SessionStart` hook ensures Codex can run the `alis` CLI
-  without per-command approval prompts. `alis` subcommands need network access and your local session, which Codex's
-  sandbox blocks; the only lever that runs a command unrestricted is an execpolicy allow rule, and a
-  plugin manifest cannot declare one. So the hook writes a dedicated, version-stamped
-  `~/.codex/rules/alis.rules` (v8) containing a broad `prefix_rule(pattern=["alis"],
-  decision="allow")` (skipped if your own rules already grant it), plus prompt rules for
-  `alis blocks|block uninstall`, for a flag placed ahead of the block verb (`alis blocks --json
-  uninstall …`), for the commands that print or write environment secret values
-  (`alis environment|env variables|vars|refresh`, and a flag placed ahead of that verb), and for
-  invocations whose first argument is a root persistent flag that can precede a verb (`--approve`,
-  `--json`, `--verbose`). Help and version flags (`--help`, `-h`, `--version`, `-v`) stay on the
-  broad allow wherever they appear: cobra rejects any subcommand placed after them, so they can
-  never carry a destructive verb, and the primer asks agents to consult `--help`. Execpolicy's
-  most-restrictive-wins therefore prompts every
-  uninstall spelling, including explicit `--yes`/`--approve` attempts, and every reveal of
-  environment values (the CLI masks them by default since 1.146.1 and prints them only behind
-  `--reveal`; a rule cannot see the CLI version or a trailing flag, so the bare verbs prompt too),
-  while `alis blocks install|list|versions|upgrade|merge`, `alis environment list|set|unset|new`
-  and canonical commands such as `alis build … --json` retain the broad allow. That narrowness matters: under Codex's on-request
-  approval a prompt rule does not prompt by itself — a command the agent has not flagged for
-  escalation runs silently inside the sandbox, where every platform call fails on DNS. v4 covered
-  the whole `blocks` namespace and so turned a plain `alis blocks install` into a network error.
-  The rules take effect from the next session if Codex loads them
-  before the hook runs. To remove it, delete that file (and the `["alis"]` entry from
-  `~/.codex/rules/default.rules` if you also approved it interactively). The approval-record hook
-  independently excludes every `blocks|block uninstall` flag permutation from automatic standing
-  grants. Production stays safe
-  regardless — the CLI itself refuses to deploy to a production deployment environment
-  (exit code 3) until re-run with `--confirm-production`, which the agent is instructed to add only
-  after your explicit approval (`alis docs safety`). Use one standalone `alis <command> … --json` invocation per tool call, with the
-  working directory passed separately. Complex shell wrappers may be reviewed as a whole
-  and will not reliably match the `alis` prefix rule.
-- **Approval record for the alis CLI.** A `PreToolUse` hook on the shell tool records each clean,
-  single `alis …` invocation at `~/.alis/agent-approval.json` (coding agent `codex`, the session's
-  permission mode, session ID, and exact command). It is an observer only — execpolicy owns shell
-  approval — and lets the alis CLI treat a fresh record from the same `CODEX_THREAD_ID` in
-  `acceptEdits`, `dontAsk`, or `bypassPermissions` mode as a standing grant for non-production
-  approvals. Destructive block uninstalls and the commands that print or write environment
-  secret values (`environment variables|vars|refresh`, any `--reveal`) never receive that
-  automatic grant, regardless of flag order, so the CLI's own approval ladder needs an explicit
-  `--approve` that you see in the execpolicy prompt. `default` and `plan` do not grant approval.
-  Production deploys always require explicit user approval before the agent supplies
-  `--confirm-production`.
+- **CLI permissions.** Since 0.40.0 the plugin adds no allow rules by default.
+  The startup hook writes review rules for builds, deployments, block uninstalls
+  and sensitive environment commands to `$CODEX_HOME/rules/alis-access.rules`
+  (normally `~/.codex/rules/alis-access.rules`). Codex and your administrator
+  determine how sandboxed commands and escalations are handled. The plugin
+  no longer turns an automatic session mode into a standing CLI approval or
+  saves commands in `~/.alis/agent-approval.json`. Commands that need approval
+  may now ask you before they run.
+- **Optional read access.** Set `ALIS_CODEX_ALLOW_CLI=1` before starting Codex
+  to allow top-level help and version flags, `whoami`, `context view`, block
+  list and versions, and environment list outside the sandbox without a
+  separate prompt. This is a persistent user-wide change. Unset the variable
+  or set it to `0` and start Codex to remove the plugin's read grants.
+  Restart Codex after any change so it reloads the updated rules.
+- **Upgrading from earlier versions.** At startup the plugin removes its exact
+  broad `alis` grant in version-stamped `alis-build.rules` and `alis.rules`
+  files. Restart Codex after the migration, including any long-running app
+  server. Review any independent grants in `default.rules`, unstamped files
+  and custom rules yourself. They are left intact. After uninstalling,
+  remove the plugin's marked block in `alis-access.rules` to clear its policy.
 - **Production approval in Codex.** The bundled `alis-production` MCP server uses
   Python 3 to show the full pinned Alis commands and ask for one-time approval.
   Each request accepts one to four single-line Alis commands, each up to 1,000 characters.
@@ -215,7 +190,8 @@ For immediate guidance, read `alis docs specialist` and
 
 The plugin uses native hook protocol 1 in the `alis` binary. Upgrade the CLI
 first with `alis upgrade`; `alis hooks capabilities` must report `"protocol":1`.
-Restart the coding agent after updating. Python is not a runtime dependency.
+Restart the coding agent after updating. The native hooks run without Python.
+The `alis-production` confirmation server requires `python3`.
 Older CLIs receive one startup upgrade notice; optional native checks wait for
 the upgrade, and existing handoff claims remain fenced by the compatibility
 adapter. Bash and `jq` are still used by the other plugin hooks.
@@ -234,7 +210,7 @@ continuing an old thread can therefore leave its hooks or skills pointing at mis
 The app-server resolves plugin paths once, at launch, and new threads inherit them. If the
 plugin cache is upgraded while the app is running (for example by a `codex` CLI session that
 refreshes the marketplace), the old version directory is pruned and every hook of the running
-app — primer, service context, skill suggestions, approval record, production guard — silently
+app — primer, service context, skill suggestions, production guard — silently
 stops working for each new thread, while the skill list still advertises the old paths. The
 symptom is a session that starts with no "Alis Build — Define, Build, Deploy" primer block and a
 `No such file or directory` error when the agent opens a `discover`/`capture` skill. Hooks exit 0
@@ -287,4 +263,8 @@ restarting a Define, Build or Deploy. Original local files and history remain.
 
 Run `ALIS_TEST_CLI=/absolute/path/to/alis-dev python3 -B tests/test_native_hooks.py`
 to check the bridges against a built CLI with Python absent from the hook PATH.
-Python is only a development test runner. Native handler tests live in the CLI.
+Native handler tests live in the CLI. The production confirmation server is tested
+separately by `python3 -B tests/test_production_confirmation.py`.
+Run `RELEASE_GUARD_STRICT=1 bash tests/release-guard.sh` before tagging. The
+guard checks the manifests, hooks, permission rules and confirmation server.
+CI uses an isolated home directory and the Codex CLI locked in `.github/ci`.

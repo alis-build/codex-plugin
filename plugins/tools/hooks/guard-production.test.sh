@@ -3,9 +3,19 @@
 set -euo pipefail
 dir="$(cd "$(dirname "$0")" && pwd)"
 hook="$dir/guard-production.sh"
-for mode in default plan acceptEdits bypassPermissions; do
+# The production checkpoint never writes a standing grant for a command.
+jq -e '[.hooks.PreToolUse[] | select(.matcher == "^Bash$") | .hooks[].command] == ["${PLUGIN_ROOT}/hooks/guard-production.sh"]' "$dir/hooks.json" >/dev/null
+test_home="$(mktemp -d)"
+trap 'rm -rf "$test_home"' EXIT
+export HOME="$test_home"
+for mode in default plan acceptEdits dontAsk bypassPermissions; do
+  for command in 'alis build example.api' 'alis env set dev SAMPLE=test' 'alis blocks uninstall demo'; do
+    jq -nc --arg mode "$mode" --arg command "$command" '{permission_mode:$mode,session_id:"test",tool_input:{command:$command}}' | bash "$hook"
+    [ ! -e "$HOME/.alis/agent-approval.json" ]
+  done
   result="$(jq -nc --arg mode "$mode" '{permission_mode:$mode,tool_input:{command:"alis deploy example.app.api.v1 --version 1.2.3 -e prod --confirm-production --json"}}' | bash "$hook")"
   printf '%s' "$result" | jq -e '.hookSpecificOutput | .hookEventName == "PreToolUse" and (.additionalContext | contains("explicitly approved")) and (has("permissionDecision") | not)' >/dev/null
+  [ ! -e "$HOME/.alis/agent-approval.json" ]
 done
 # A production reveal is confirmed as a reveal of secrets, not as a deployment.
 result="$(jq -nc '{tool_input:{command:"alis environment variables alis.os --reveal -e production --confirm-production --json"}}' | bash "$hook")"

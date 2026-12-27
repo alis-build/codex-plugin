@@ -9,29 +9,37 @@ test_home="$test_root/home"
 test_codex_home="$test_root/codex"
 mkdir -p "$test_home"
 
-# A legacy file from the plugin's former name must be replaced, not kept
-# alongside (it would also mask the broad-allow check).
-mkdir -p "$test_codex_home/rules"
-printf '%s\n' '# alis-build.rules v5' 'prefix_rule(pattern=["alis"], decision="allow", justification="legacy")' >"$test_codex_home/rules/alis-build.rules"
+export HOME="$test_home" CODEX_HOME="$test_codex_home"
+unset ALIS_CODEX_ALLOW_CLI
+hook="$hook_dir/ensure-alis-rule.sh"
+dir="$test_codex_home/rules"
+rule="$dir/alis-access.rules"
 
-HOME="$test_home" CODEX_HOME="$test_codex_home" "$hook_dir/ensure-alis-rule.sh"
-rule="$test_codex_home/rules/alis.rules"
-
-grep -qFx '# alis.rules v8' "$rule"
-if [ -e "$test_codex_home/rules/alis-build.rules" ]; then
-  echo "legacy alis-build.rules was not removed" >&2
-  exit 1
-fi
-grep -qF 'prefix_rule(pattern=["alis"], decision="allow"' "$rule"
-
-# Re-running the hook with the current stamp must be a no-op.
+# A fresh installation grants nothing, even on repeat startup.
+"$hook"
+[ -f "$rule" ]
 before="$(cksum "$rule")"
-HOME="$test_home" CODEX_HOME="$test_codex_home" "$hook_dir/ensure-alis-rule.sh"
-after="$(cksum "$rule")"
-if [ "$before" != "$after" ]; then
-  echo "current rule file was unexpectedly regenerated" >&2
-  exit 1
-fi
+"$hook"
+[ "$before" = "$(cksum "$rule")" ]
+! grep -q 'decision="allow"' "$rule" || exit 1
+
+# Remove precisely the known grants in stamped historical files.
+old_allow='prefix_rule(pattern=["alis"], decision="allow", justification="Alis Build CLI — safety gates enforced by the CLI itself (alis docs safety)")'
+custom='prefix_rule(pattern=["alis","custom"], decision="forbidden")'
+printf '%s\n' '# alis-build.rules v5' "$old_allow" "$custom" >"$dir/alis-build.rules"
+printf '%s\n' '# alis.rules v8' "$old_allow" "$custom" >"$dir/alis.rules"
+printf '%s\n' "$old_allow" >"$dir/default.rules"
+"$hook" | jq -se 'length == 1 and (.[0].systemMessage | contains("Restart Codex"))' >/dev/null
+for old in "$dir/alis-build.rules" "$dir/alis.rules"; do
+  ! grep -Fxq "$old_allow" "$old" || exit 1
+  grep -Fxq "$custom" "$old"
+done
+grep -Fxq "$old_allow" "$dir/default.rules"
+printf '%s\n' "$old_allow" >"$dir/alis.rules"
+printf '%s\n' "$custom" >>"$rule"
+"$hook"
+grep -Fxq "$old_allow" "$dir/alis.rules"
+grep -Fxq "$custom" "$rule"
 
 if ! command -v codex >/dev/null 2>&1; then
   echo "codex is required for execpolicy regression checks" >&2
@@ -51,21 +59,26 @@ assert_decision() {
   fi
 }
 
-# Canonical, non-block CLI invocations stay unrestricted. Flags after the
-# command do not trigger the root-flag rule.
-assert_decision allow alis build alis.os.console.v2 --json
-assert_decision allow alis deploy alis.os.console.v2 --json
-
-# Non-destructive block commands keep the broad allow. Under Codex's on-request
-# approval a prompt rule is not a prompt: a command the model did not flag for
-# escalation runs silently inside the sandbox, where `alis blocks install`
-# fails on DNS (ticket 4fd5150f). Only uninstall may cost the allow.
+# Default policy leaves host review in charge. The opt-in covers only
+# informational prefixes and is reversible on the next startup.
+assert_decision none alis whoami
+assert_decision none alis blocks list
+assert_decision none alis environment list x
+assert_decision none alis context view
+assert_decision prompt alis deploy x --confirm-production
+ALIS_CODEX_ALLOW_CLI=1 "$hook"
+assert_decision allow alis whoami
+assert_decision allow alis context view
 assert_decision allow alis blocks list
-assert_decision allow alis blocks install arenaagent marvel.sb.arenaagent.v4 --json
-assert_decision allow alis block install arenaagent --json
-assert_decision allow alis blocks versions arenaagent
-assert_decision allow alis blocks upgrade arenaagent --json
-assert_decision allow alis blocks merge arenaagent
+assert_decision allow alis blocks versions x
+assert_decision none alis context set
+assert_decision none alis blocks install x
+assert_decision none alis ask x
+assert_decision prompt alis build x --json
+assert_decision prompt alis deploy x --confirm-production
+assert_decision prompt alis release x
+assert_decision prompt alis define x
+assert_decision forbidden alis custom
 
 # Uninstall prompts through most-restrictive-wins, with flags before or after
 # the verb, in both the singular and plural spelling.
@@ -86,20 +99,12 @@ assert_decision prompt alis --approve build alis.os.console.v2
 assert_decision prompt alis --json build alis.os.console.v2
 assert_decision prompt alis --verbose blocks uninstall blocks/example
 
-# Help and version are terminal: cobra rejects any subcommand placed after a
-# leading --help/-h/--version/-v ("unknown command"), so they can never carry a
-# destructive verb and stay on the broad allow (v8). The primer asks agents to
-# consult --help, so prompting here was pure friction.
+# Only top-level informational flags are included in the opt-in.
 assert_decision allow alis --help
 assert_decision allow alis -h
 assert_decision allow alis --version
 assert_decision allow alis -v
-assert_decision allow alis --help blocks uninstall blocks/example
-assert_decision allow alis blocks --help
-assert_decision allow alis block -h
-assert_decision allow alis environment --help
-assert_decision allow alis env -h
-assert_decision allow alis service --help
+assert_decision none alis service --help
 assert_decision prompt alis --json blocks uninstall blocks/example --yes
 assert_decision prompt alis --json blocks uninstall blocks/example --approve
 assert_decision prompt alis --json --approve blocks uninstall blocks/example --yes
@@ -108,7 +113,7 @@ assert_decision prompt alis --json --approve blocks uninstall blocks/example --y
 # print every value on CLIs before 1.146.1 and behind --reveal since, and
 # refresh writes or prints the .env. A flag ahead of the verb could reorder
 # them past the rule, so a flag-leading environment invocation prompts too.
-# The rest of the environment namespace keeps the broad allow.
+# Environment writes require review too.
 assert_decision prompt alis environment variables alis.os
 assert_decision prompt alis env vars alis.os --json
 assert_decision prompt alis envs variables alis.os --reveal -e production
@@ -118,9 +123,25 @@ assert_decision prompt alis environment --json variables alis.os
 assert_decision prompt alis env --cwd /tmp/x refresh alis.os
 assert_decision prompt alis env --reveal vars alis.os
 assert_decision allow alis environment list alis.os --json
-assert_decision allow alis environment set dev KEY=1 --json
-assert_decision allow alis env unset dev KEY --json
-assert_decision allow alis environment new alis.os --region europe-west1 --json
+assert_decision prompt alis environment set dev KEY=1 --json
+assert_decision prompt alis env unset dev KEY --json
+assert_decision prompt alis environment new alis.os --region europe-west1 --json
 # Residual: a prefix rule cannot see a trailing --help, so help on the secret
 # verbs themselves still prompts. Documented, not fixable in execpolicy.
 assert_decision prompt alis environment variables --help
+
+ALIS_CODEX_ALLOW_CLI=0 "$hook"
+assert_decision none alis whoami
+assert_decision forbidden alis custom
+! grep -q 'decision="allow"' "$rule" || exit 1
+
+# Never replace a symlink, an unmarked file or a newer format.
+printf '%s\n' "$custom" >"$rule"
+ALIS_CODEX_ALLOW_CLI=1 "$hook"
+[ "$(cat "$rule")" = "$custom" ]
+mv "$rule" "$dir/target"
+ln -s "$dir/target" "$rule"
+ALIS_CODEX_ALLOW_CLI=1 "$hook"
+[ -L "$rule" ]
+[ "$(cat "$dir/target")" = "$custom" ]
+echo 'Codex rule migration, explicit opt-in and sensitive command prompts verified'

@@ -1,24 +1,27 @@
 #!/usr/bin/env bash
-# UserPromptSubmit hook: wake-phrase routing and skill discovery.
-# The alis CLI reads the UserPromptSubmit JSON payload from stdin and prints
-# plain context to stdout, or nothing; what this hook prints becomes session
-# context. Three kinds of answer come back:
-#   - a wake-phrase instruction ("alis, …", "capture this as a skill"): shown;
-#   - "Skill store match for this request …": the CLI asks the Skill store to
-#     rank a prompt that passes its gates (alis 1.187.18 or later; before
-#     that, in plan mode only), and words that answer this way: shown;
-#   - "Possibly relevant Alis skill …": a guess from the CLI's local
-#     word-overlap matcher. Dropped: matching whole prompts suggested unrelated
-#     skills too often (the Claude plugin dropped it for the same reason).
-# Every failure path is silent — discovery must never break a prompt.
-command -v alis >/dev/null 2>&1 || exit 0
+# Only ALIS_SUGGEST_ALWAYS=1 permits the suggestion hook to call the CLI.
+# With no setting, handle explicit wake phrases here using fixed hints. Never
+# match on the cwd, session metadata or a quoted mention inside the prompt.
 payload="$(cat 2>/dev/null)" || exit 0
-# ALIS_SUGGEST_ALWAYS=0 goes back to asking only where it used to: for prompts
-# that could hold an explicit address, and in plan mode.
-plan_re='"permission_mode"[[:space:]]*:[[:space:]]*"plan"'
-if [ "${ALIS_SUGGEST_ALWAYS:-1}" = "0" ] && ! [[ $payload =~ $plan_re ]]; then
-  printf '%s' "$payload" | grep -qiE 'alis|skill' || exit 0
+if [ "${ALIS_SUGGEST_ALWAYS-}" != 1 ]; then
+  [ -z "${ALIS_SUGGEST_ALWAYS-}" ] || exit 0
+  route="$(printf '%s' "$payload" | jq -er '
+    .prompt | strings | ascii_downcase |
+    if test("^\\s*(capture|save|record) this as a skill\\b") then "capture"
+    elif test("^\\s*alis[,:]") then "discover"
+    else empty end' 2>/dev/null)" || exit 0
+  case "$route" in
+    discover|capture) hint="Use the $route skill for this request." ;;
+    *) exit 0 ;;
+  esac
+  printf '%s\n' "$hint"
+  exit 0
 fi
+command -v alis >/dev/null 2>&1 || exit 0
+# Send only the fields used for suggestions.
+payload="$(printf '%s' "$payload" | jq -ec '
+  select(.prompt | type=="string") | {hook_event_name:"UserPromptSubmit", session_id, cwd, permission_mode, prompt}
+  | with_entries(select(.value | type == "string" or type == "number"))' 2>/dev/null)" || exit 0
 # Swallow every CLI failure (an older alis that rejects --hook exits 1).
 out="$(printf '%s' "$payload" | alis skills suggest --hook --harness codex 2>/dev/null)" || exit 0
 case "$out" in

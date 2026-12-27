@@ -1,0 +1,7 @@
+{
+  "name": "codex-plugin-ci",
+  "private": true,
+  "dependencies": {
+    "@openai/codex": "0.180.0"
+  }
+}

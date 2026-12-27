@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Plugin launch contracts. Python is a development test runner only.
+"""Native hook launch contracts. The separate production MCP server uses Python.
 Set ALIS_TEST_CLI to a freshly built CLI to exercise the real native handlers.
 The hook subprocess PATH deliberately contains no Python interpreter.
 """

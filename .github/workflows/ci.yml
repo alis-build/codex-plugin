@@ -1,0 +1,33 @@
+name: Plugin checks
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  release-guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Install locked Codex CLI for local execpolicy checks
+        run: npm ci --prefix .github/ci --ignore-scripts --no-fund --no-audit
+      - name: Check manifests, hook policy and production confirmations
+        shell: bash
+        run: |
+          export HOME="$RUNNER_TEMP/test-home"
+          export CODEX_HOME="$HOME/.codex"
+          export PATH="$PWD/.github/ci/node_modules/.bin:$PATH"
+          mkdir -p "$CODEX_HOME"
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            test "$GITHUB_REF_NAME" = "v$(jq -r .version plugins/tools/.codex-plugin/plugin.json)"
+            export RELEASE_GUARD_STRICT=1
+          fi
+          bash tests/release-guard.sh
