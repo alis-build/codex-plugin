@@ -131,6 +131,11 @@ This plugin ships Codex hooks that keep sessions grounded in the Alis Build work
   remove the plugin's marked block in `alis-access.rules` to clear its policy.
 - **Production approval in Codex.** The bundled `alis-production` MCP server uses
   Python 3 to show the full pinned Alis commands and ask for one-time approval.
+  Routine log reads, operation status checks and environment listings skip
+  this prompt even in production. If sent to the tool, a batch of recognised
+  standalone reads returns `confirmation_not_required` without a form or
+  chat fallback. This grants no shell permissions. Mixed batches and unknown
+  commands still require review in full.
   Each request accepts one to four single-line Alis commands, each up to 1,000 characters.
   For production commands from other CLIs, or on clients without form support,
   the agent shows the exact commands in chat and waits for your explicit approval.

@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import sys
 import tempfile
 import time
@@ -13,7 +14,9 @@ TOOL = {
     "name": "confirm_production",
     "annotations": {"readOnlyHint": True},
     "description": (
-        "Ask the human to approve the exact pinned Alis production commands once. "
+        "Ask once for approval of exact Alis commands that change production or reveal secrets. "
+        "Run routine log reads, operation status checks and environment listings directly, even in production. "
+        "A confirmation_not_required result means no production approval is needed. Normal shell permissions apply. "
         "Each request accepts one to four single-line Alis commands, each up to 1000 characters. "
         "Pass the complete commands, including targets and flags, without credentials "
         "or secret values. For commands from other CLIs, show the exact commands in chat "
@@ -144,6 +147,36 @@ def valid_commands(commands):
     )
 
 
+# Only recognise standalone diagnostic invocations. Keep shell syntax, unknown
+# flags and any mixed batch on the normal confirmation path. The CLI validates
+# argument values. This server neither runs commands nor grants shell access.
+DIAGNOSTIC_FLAGS = {
+    ("logs", "runtime"): {"-e", "--environment", "--since", "--contains", "--limit", "-s", "--severity"},
+    ("logs", "build"): {"--package", "--limit"},
+    ("logs", "deploy"): {"--package", "--limit"},
+    ("operations", "list"): {"--active", "--call", "--limit"},
+    ("operations", "describe"): set(),
+    ("operations", "wait"): {"--poll-interval", "--timeout"},
+    ("operations", "watch"): {"--poll-interval"},
+    ("environment", "list"): set(),
+}
+COMMON_FLAGS = {"--json", "--quiet", "--verbose", "--help", "-h"}
+
+
+def is_diagnostic(command):
+    if not re.fullmatch(r"[a-zA-Z0-9_./:=@ +,-]+", command):
+        return False
+    words = command.split()
+    flags = DIAGNOSTIC_FLAGS.get(tuple(words[1:3]))
+    if flags is None:
+        return False
+    allowed = flags | COMMON_FLAGS
+    return all(
+        word.partition("=")[0] in allowed
+        for word in words[3:] if word.startswith("-")
+    )
+
+
 def main():
     forget_ended()
     pending = {}
@@ -223,6 +256,9 @@ def serve(pending):
                     "message": "Production confirmation accepts only commands beginning with alis followed by a subcommand. "
                                "For commands from another CLI, show the exact commands in chat and wait for explicit approval before running them.",
                 })
+                continue
+            if all(is_diagnostic(command) for command in commands):
+                complete(request_id, "confirmation_not_required")
                 continue
             if not supports_form:
                 complete(request_id, "unavailable")

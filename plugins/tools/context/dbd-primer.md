@@ -175,8 +175,13 @@ directory.
   signed in, then retry the original command. Use the CLI sign-in flow only if the page
   cannot be used or no workstation URL is available. Never edit stored credential files
   or git auth config by hand.
-- **Production approval happens in Codex.** Prepare and inspect the exact built version
-  or pushed commit, target deployment environments, and any branch override. For Alis commands, call the `confirm_production` tool
+- **Production diagnostics.** Run routine reads directly, even in production.
+  Use `alis logs build|deploy|runtime`, `alis operations list|describe|wait|watch` and
+  `alis environment list` without `confirm_production` or chat approval. Keep them
+  separate from changes. If the tool returns `confirmation_not_required`, proceed
+  with those reads under normal shell permissions.
+- **Production changes and secret reveals require approval in Codex.** Prepare and inspect the exact built version
+  or pushed commit, target deployment environments, and any branch override. For these Alis commands, call the `confirm_production` tool
   from `alis-production` with the exact commands as they will be executed, including
   `--confirm-production` where required.
   Only an `approved` result for those exact commands permits execution. If declined, stop.

@@ -63,6 +63,43 @@ class ConfirmationTests(unittest.TestCase):
         self.assertEqual(response["id"], request_id)
         self.assertEqual(response["result"]["structuredContent"], result)
 
+    def test_post_deploy_logs_need_no_form_or_pending_record(self):
+        self.initialize({"elicitation": {"form": {}}})
+        self.call(1,
+                  "alis logs runtime example.app.v2 -e prod --since 5m --contains /auth/start --limit 10 --json",
+                  "alis logs deploy operations/abc-123 --limit 1100 --json")
+        self.assert_result(1, "confirmation_not_required")
+        self.assertFalse(self.records.exists())
+
+    def test_diagnostics_do_not_fall_back_to_chat_without_forms(self):
+        self.initialize({})
+        self.call(1, "alis logs build operations/123 --limit=100",
+                  "alis operations list --active", "alis operations describe operations/123",
+                  "alis environment list example.app --json")
+        self.assert_result(1, "confirmation_not_required")
+        self.call(2, "alis operations wait operations/123 --timeout 1h",
+                  "alis operations watch operations/123 --poll-interval=2s")
+        self.assert_result(2, "confirmation_not_required")
+
+    def test_mixed_and_unrecognised_requests_still_require_a_decision(self):
+        self.initialize({"elicitation": {"form": {}}})
+        read = "alis logs deploy operations/123"
+        for commands in [
+            [read, FIRST], ["alis operations cancel operations/123"],
+            ["alis environment variables example.app -e prod --reveal"],
+            [read + " --confirm-production"], [read + " --unknown"],
+            [read + " && " + FIRST], [read + "; " + FIRST],
+            [read + " > file"], [read + " $(" + FIRST + ")"],
+            ["alis logs deploy-extra operations/123"],
+        ]:
+            with self.subTest(commands=commands):
+                self.call(1, *commands)
+                prompt = self.read()
+                self.assertEqual(prompt["method"], "elicitation/create")
+                self.assertEqual(self.recorded()[0]["commands"], commands)
+                self.send(id=prompt["id"], result={"action": "decline"})
+                self.assert_result(1, "declined")
+
     def test_decisions_are_bound_to_the_displayed_commands(self):
         self.initialize({"elicitation": {"form": {}}})
         self.send(id=1, method="tools/list")

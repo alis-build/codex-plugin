@@ -59,4 +59,11 @@ grep -qF "$sandbox_marker" <<< "$(run_hook "$workspace" "$test_dir/emptybin")" \
 grep -qF "$sandbox_marker" <<< "$(run_hook "$plain" "$test_dir/bin")" \
   || { echo "FAIL digest: missing sandbox recovery bullet" >&2; exit 1; }
 
+# Preserve the Codex approval guidance when syncing either primer.
+for mode in full digest; do
+  output="$(run_hook "$workspace" "$test_dir/bin" "ALIS_PRIMER=$mode")"
+  grep -qF 'confirmation_not_required' <<< "$output" \
+    || { echo "FAIL $mode: missing production diagnostics guidance" >&2; exit 1; }
+done
+
 echo "load-primer hook: gating matrix verified"
